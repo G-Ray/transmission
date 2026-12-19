@@ -1319,7 +1319,18 @@ std::vector<tr_block_span_t> tr_peerMgrGetNextRequests(tr_torrent* torrent, tr_p
     {
         return {};
     }
-    return swarm.wishlist->next(numwant, [peer](tr_piece_index_t p) { return peer->has_piece(p); });
+
+    // check if peer is slow (< 1 block/s) in sequential mode.
+    // slow peer will request blocks from the end (not urgent for streaming)
+    bool is_slow_peer = false;
+    if (torrent->is_sequential_download())
+    {
+        static auto constexpr CountSeconds = 2;
+        auto const blocks_received = peer->blocks_sent_to_client.count(tr_time(), CountSeconds);
+        is_slow_peer = blocks_received <= CountSeconds;
+    }
+
+    return swarm.wishlist->next(numwant, [peer](tr_piece_index_t p) { return peer->has_piece(p); }, is_slow_peer);
 }
 
 namespace

@@ -60,6 +60,7 @@ class Wishlist::Impl
             , replication{ mediator->count_piece_replication(piece_in) }
             , priority{ mediator->priority(piece_in) }
             , salt{ salt_in }
+            , is_sequential{ mediator->is_sequential_download() }
         {
             unrequested.reserve(block_span.end - block_span.begin);
             for (auto [begin, i] = block_span; i > begin; --i)
@@ -101,6 +102,7 @@ class Wishlist::Impl
         tr_priority_t priority;
 
         tr_piece_index_t salt;
+        bool is_sequential;
     };
 
     using CandidateVec = std::vector<Candidate>;
@@ -613,10 +615,14 @@ std::vector<tr_block_span_t> Wishlist::Impl::next(
 
 int Wishlist::Impl::Candidate::compare(Candidate const& that) const noexcept
 {
-    // prefer pieces closer to completion
-    if (auto const val = tr_compare_3way(std::size(unrequested), std::size(that.unrequested)); val != 0)
+    // prefer pieces closer to completion, skipped in sequential mode
+    // where we want to prioritize pieces in order.
+    if (!is_sequential)
     {
-        return val;
+        if (auto const val = tr_compare_3way(std::size(unrequested), std::size(that.unrequested)); val != 0)
+        {
+            return val;
+        }
     }
 
     // prefer higher priority

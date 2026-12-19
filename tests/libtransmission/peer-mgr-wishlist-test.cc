@@ -399,6 +399,60 @@ TEST_F(PeerMgrWishlistTest, sequentialDownload)
     }
 }
 
+TEST_F(PeerMgrWishlistTest, sequentialDownloadEnabledAfterCreation)
+{
+    auto const get_spans = [this](size_t n_wanted)
+    {
+        auto mediator = MockMediator{ *this };
+
+        // setup: three pieces, all missing.
+        // the last piece is smaller, so it is "closer to completion"
+        mediator.block_span_[0] = { 0, 100 };
+        mediator.block_span_[1] = { 100, 200 };
+        mediator.block_span_[2] = { 200, 250 };
+
+        // peer has all pieces
+        mediator.piece_replication_[0] = 1;
+        mediator.piece_replication_[1] = 1;
+        mediator.piece_replication_[2] = 1;
+
+        // and we want all three pieces
+        mediator.client_wants_piece_.insert(0);
+        mediator.client_wants_piece_.insert(1);
+        mediator.client_wants_piece_.insert(2);
+
+        // the wishlist is built while sequential download is disabled
+        auto wishlist = Wishlist{ mediator };
+
+        // then sequential download is enabled: existing candidates must
+        // stop preferring pieces closer to completion
+        mediator.is_sequential_download_ = true;
+        sequential_download_changed_.emit(nullptr, true);
+
+        return wishlist.next(n_wanted, PeerHasAllPieces);
+    };
+
+    // NB: when all other things are equal in the wishlist, pieces are
+    // picked at random so this test -could- pass even if there's a bug.
+    // So test several times to shake out any randomness
+    static auto constexpr NumRuns = 1000;
+
+    // 100 blocks should all come from piece 0, not from the smaller last piece
+    for (int run = 0; run < NumRuns; ++run)
+    {
+        auto requested = tr_bitfield{ 250 };
+        auto const spans = get_spans(100);
+        for (auto const& [begin, end] : spans)
+        {
+            requested.set_span(begin, end);
+        }
+        EXPECT_EQ(100U, requested.count());
+        EXPECT_EQ(100U, requested.count(0, 100));
+        EXPECT_EQ(0U, requested.count(100, 200));
+        EXPECT_EQ(0U, requested.count(200, 250));
+    }
+}
+
 TEST_F(PeerMgrWishlistTest, sequentialDownloadSlowPeer)
 {
     auto const get_spans = [this](size_t n_wanted)

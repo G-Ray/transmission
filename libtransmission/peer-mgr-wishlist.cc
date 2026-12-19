@@ -482,9 +482,11 @@ private:
 
     void recalculate_salt()
     {
+        auto const is_sequential = mediator_.is_sequential_download();
         for (auto& candidate : candidates_)
         {
             candidate.salt = get_salt(candidate.piece);
+            candidate.is_sequential = is_sequential;
         }
 
         std::sort(std::begin(candidates_), std::end(candidates_));
